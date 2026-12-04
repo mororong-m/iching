@@ -40,6 +40,7 @@
     display:flex;
     flex-direction:column;
     min-height:100dvh;
+    position:relative;
   }
   header{text-align:center;margin-bottom:24px;}
   header h1{
@@ -231,6 +232,67 @@
   .btnrow button{flex:1;}
   button:disabled{opacity:.7;cursor:default;}
 
+  /* 결과 모음 이동 버튼 (항상 노출) */
+  .navbtn{
+    position:absolute;
+    top:28px;
+    right:20px;
+    width:auto;
+    background:transparent;
+    color:var(--muted);
+    border:1px solid var(--line);
+    border-radius:999px;
+    font-size:12px;
+    font-weight:700;
+    padding:6px 12px;
+    z-index:2;
+    transition:border-color .15s ease, color .15s ease;
+  }
+  .navbtn:hover{border-color:var(--accent);color:var(--accent);}
+
+  /* 결과 모음 표 */
+  .history{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+  }
+  .history table{width:100%;border-collapse:collapse;table-layout:fixed;}
+  .history th{
+    font-size:12px;
+    color:var(--muted);
+    letter-spacing:.06em;
+    font-weight:700;
+    text-align:left;
+    padding:12px 14px;
+    border-bottom:1px solid var(--line);
+  }
+  .history th.when{width:38%;}
+  .history td{
+    font-size:14px;
+    padding:13px 14px;
+    border-bottom:1px solid #1c1c1c;
+    vertical-align:top;
+    word-break:break-word;
+  }
+  .history tr:last-child td{border-bottom:none;}
+  .history tbody tr{cursor:pointer;transition:background .12s ease;}
+  .history tbody tr:hover{background:#181818;}
+  .history td.when{color:var(--muted);font-size:13px;}
+  .history .hx{display:block;font-size:12px;color:var(--accent);margin-top:2px;}
+  .history .noq{color:#5a5a5a;}
+  .empty{text-align:center;color:var(--muted);font-size:15px;padding:24px 8px;}
+  .clear-btn{
+    background:transparent;
+    color:#5a5a5a;
+    font-size:12px;
+    font-weight:600;
+    padding:8px;
+    margin-top:10px;
+  }
+  .clear-btn:hover{color:var(--muted);}
+  .question .qwhen{font-size:12px;color:#5a5a5a;margin-top:4px;}
+
   footer{
     text-align:center;
     margin-top:22px;
@@ -251,6 +313,7 @@
 </head>
 <body>
   <div class="wrap">
+    <button class="navbtn" id="navBtn">결과 모음</button>
     <header>
       <h1>오늘의 <span class="accent">괘</span></h1>
       <p>버튼을 눌러 지금의 괘를 뽑아보세요</p>
@@ -371,6 +434,10 @@ function drawHex(){
     lines.push( (t===7 || t===9) ? 1 : 0 );   // 양: 7,9 / 음: 6,8
     chg.push( (t===6 || t===9) );             // 변효: 노음6, 노양9
   }
+  return computeHex(lines, chg);
+}
+/* 효 배열로부터 본괘/지괘 계산 (기록 다시 보기에도 사용) */
+function computeHex(lines, chg){
   const loKey = triByBits[ lines.slice(0,3).join("") ];
   const upKey = triByBits[ lines.slice(3,6).join("") ];
   const hex = hexByKey[ upKey + "-" + loKey ];
@@ -434,9 +501,11 @@ function render(d){
       </div>`
     : '<div class="nochg">변효 없음 — 본괘 그대로 봅니다</div>';
 
-  const qBlock = d.question
-    ? `<div class="question"><div class="qlabel">묻는 것</div><p class="qtext">${escapeHtml(d.question)}</p></div>`
-    : '';
+  const qInner = (d.question
+      ? `<div class="qlabel">묻는 것</div><p class="qtext">${escapeHtml(d.question)}</p>`
+      : '')
+    + (d.t ? `<div class="qwhen">${fmtTime(d.t)}</div>` : '');
+  const qBlock = qInner ? `<div class="question">${qInner}</div>` : '';
 
   stage.innerHTML = `
     <div class="card" id="card">
@@ -486,6 +555,7 @@ function render(d){
 function yaoName(i){ return i===0 ? "초효" : (i===5 ? "상효" : (i+1)+"효"); }
 function resultText(d){
   let s = "[오늘의 괘]\n";
+  if(d.t) s += "뽑은 때: " + fmtTime(d.t) + "\n";
   if(d.question) s += "묻는 것: " + d.question + "\n";
   s += "본괘: " + d.hex.n + " " + d.hex.k + " (" + d.hex.h + ")\n";
   if(d.hasChg){
@@ -529,7 +599,95 @@ function escapeHtml(t){
 
 const introHTML = stage.innerHTML;
 const actionsHTML = actions.innerHTML;
+const navBtn = document.getElementById('navBtn');
 let lastQuestion = "";
+
+/* ---- 기록 저장 (이 브라우저의 localStorage) ---- */
+const STORE_KEY = 'iching-history';
+function loadHistory(){
+  try{ return JSON.parse(localStorage.getItem(STORE_KEY)) || []; }
+  catch(e){ return []; }
+}
+function saveHistory(list){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(list)); }catch(e){}
+}
+function fmtTime(t){
+  const d = new Date(t), p = n => String(n).padStart(2,'0');
+  const wd = "일월화수목금토"[d.getDay()];
+  return `${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} (${wd}) ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fromRecord(r){
+  const d = computeHex(r.lines, r.chg);
+  d.id = r.id; d.t = r.t; d.question = r.q;
+  return d;
+}
+
+/* ---- 화면들 ---- */
+function showAsk(){
+  current = null;
+  stage.innerHTML = introHTML;
+  actions.innerHTML = actionsHTML;
+  navBtn.textContent = "결과 모음";
+  bindIntro();
+}
+function showResult(d){
+  current = d;
+  navBtn.textContent = "결과 모음";
+  render(d);
+}
+function showHistory(){
+  current = null;
+  navBtn.textContent = "괘 뽑기";
+  const list = loadHistory().slice().sort((a,b)=> b.t - a.t);
+  if(!list.length){
+    stage.innerHTML = '<div class="empty">아직 뽑은 괘가 없어요</div>';
+  } else {
+    const rows = list.map(r => {
+      const d = computeHex(r.lines, r.chg);
+      const name = d.hex.k + (d.hasChg ? ' → ' + d.toHex.k : '');
+      const q = r.q ? escapeHtml(r.q) : '<span class="noq">(입력 없음)</span>';
+      return `<tr data-id="${r.id}"><td class="when">${fmtTime(r.t)}</td><td>${q}<span class="hx">${name}</span></td></tr>`;
+    }).join("");
+    stage.innerHTML = `
+      <div class="history">
+        <table>
+          <thead><tr><th class="when">뽑은 때</th><th>주제로 입력한 내용</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <button class="clear-btn" id="clearBtn">기록 전체 지우기</button>`;
+    stage.querySelectorAll('tbody tr').forEach(tr =>
+      tr.addEventListener('click', () => { location.hash = '#h/' + tr.dataset.id; }));
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      if(confirm('지금까지 뽑은 기록을 모두 지울까요?')){ saveHistory([]); showHistory(); }
+    });
+  }
+  actions.innerHTML = '<button class="draw-btn" id="toAskBtn">새로 괘 뽑기</button>';
+  document.getElementById('toAskBtn').addEventListener('click', goAsk);
+}
+
+/* ---- 주소(#)로 화면 전환: 뒤로 가기 버튼도 자연스럽게 동작 ---- */
+function route(){
+  const h = location.hash;
+  if(h === '#history'){ showHistory(); }
+  else if(h.startsWith('#h/')){
+    const id = Number(h.slice(3));
+    const r = loadHistory().find(x => x.id === id);
+    if(r) showResult(fromRecord(r)); else showHistory();
+  }
+  else { showAsk(); }
+  window.scrollTo(0,0);
+}
+function goAsk(){
+  if(location.hash){ history.pushState(null, '', location.pathname + location.search); }
+  showAsk();
+  window.scrollTo(0,0);
+  document.getElementById('ask').focus();
+}
+window.addEventListener('hashchange', route);
+navBtn.addEventListener('click', () => {
+  if(location.hash === '#history') goAsk(); else location.hash = '#history';
+});
 
 function bindIntro(){
   const ask = document.getElementById('ask');
@@ -540,19 +698,14 @@ function bindIntro(){
 function onDraw(){
   const ask = document.getElementById('ask');
   lastQuestion = ask ? ask.value.trim() : lastQuestion;
-  current = drawHex();
-  current.question = lastQuestion;
-  render(current);
+  const d = drawHex();
+  const rec = { id: Date.now(), t: Date.now(), q: lastQuestion, lines: d.lines, chg: d.chg };
+  const list = loadHistory(); list.push(rec); saveHistory(list);
+  location.hash = '#h/' + rec.id;   // → route()가 결과 화면을 그림
 }
 /* 다시 뽑기: 질문 입력 화면으로 돌아감 (이전 질문은 그대로 채워둠) */
-function backToAsk(){
-  current = null;
-  stage.innerHTML = introHTML;
-  actions.innerHTML = actionsHTML;
-  bindIntro();
-  document.getElementById('ask').focus();
-}
-bindIntro();
+function backToAsk(){ goAsk(); }
+route();
 </script>
 </body>
 </html>
