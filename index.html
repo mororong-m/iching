@@ -72,6 +72,34 @@
   }
   .intro .mark{font-size:40px;color:var(--accent);line-height:1;margin-bottom:12px;}
 
+  /* 질문 입력 */
+  .ask{
+    display:block;
+    width:100%;
+    margin-top:20px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--btn-radius);
+    color:var(--fg);
+    font-family:inherit;
+    font-size:15px;
+    padding:13px 14px;
+    text-align:center;
+    outline:none;
+    transition:border-color .15s ease;
+  }
+  .ask::placeholder{color:#5a5a5a;}
+  .ask:focus{border-color:var(--accent);}
+
+  /* 결과 카드 위의 질문 */
+  .question{
+    margin:0 0 18px;
+    padding-bottom:16px;
+    border-bottom:1px solid var(--line);
+  }
+  .question .qlabel{font-size:12px;color:var(--muted);letter-spacing:.08em;font-weight:700;margin-bottom:4px;}
+  .question .qtext{font-size:16px;font-weight:700;margin:0;word-break:break-word;}
+
   /* 결과 카드 */
   .card{
     background:var(--card);
@@ -229,6 +257,8 @@
       <div class="intro" id="intro">
         <div class="mark">☯</div>
         마음을 가다듬고<br />아래 버튼을 눌러보세요
+        <input class="ask" id="ask" type="text" maxlength="100" autocomplete="off"
+               placeholder="무엇에 대해 묻고 싶나요? (선택)" />
       </div>
     </main>
 
@@ -401,8 +431,13 @@ function render(d){
       </div>`
     : '<div class="nochg">변효 없음 — 본괘 그대로 봅니다</div>';
 
+  const qBlock = d.question
+    ? `<div class="question"><div class="qlabel">묻는 것</div><p class="qtext">${escapeHtml(d.question)}</p></div>`
+    : '';
+
   stage.innerHTML = `
     <div class="card" id="card">
+      ${qBlock}
       <div class="hexno">본괘 · 제 ${hex.n} 괘</div>
       <h2 class="hexname">${hex.k}</h2>
       <div class="hexhanja">${hex.h}</div>
@@ -440,7 +475,7 @@ function render(d){
       '<button class="again-btn" id="againBtn">다시 뽑기</button>' +
     '</div>';
   requestAnimationFrame(()=> document.getElementById('card').classList.add('show'));
-  document.getElementById('againBtn').addEventListener('click', onDraw);
+  document.getElementById('againBtn').addEventListener('click', backToAsk);
   document.getElementById('copyBtn').addEventListener('click', copyResult);
 }
 
@@ -448,6 +483,7 @@ function render(d){
 function yaoName(i){ return i===0 ? "초효" : (i===5 ? "상효" : (i+1)+"효"); }
 function resultText(d){
   let s = "[오늘의 괘]\n";
+  if(d.question) s += "묻는 것: " + d.question + "\n";
   s += "본괘: " + d.hex.n + " " + d.hex.k + " (" + d.hex.h + ")\n";
   if(d.hasChg){
     const marks = [];
@@ -484,11 +520,36 @@ function copyResult(){
   }
 }
 
+function escapeHtml(t){
+  return t.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+const introHTML = stage.innerHTML;
+const actionsHTML = actions.innerHTML;
+let lastQuestion = "";
+
+function bindIntro(){
+  const ask = document.getElementById('ask');
+  ask.value = lastQuestion;
+  ask.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing) onDraw(); });
+  document.getElementById('drawBtn').addEventListener('click', onDraw);
+}
 function onDraw(){
+  const ask = document.getElementById('ask');
+  lastQuestion = ask ? ask.value.trim() : lastQuestion;
   current = drawHex();
+  current.question = lastQuestion;
   render(current);
 }
-document.getElementById('drawBtn').addEventListener('click', onDraw);
+/* 다시 뽑기: 질문 입력 화면으로 돌아감 (이전 질문은 그대로 채워둠) */
+function backToAsk(){
+  current = null;
+  stage.innerHTML = introHTML;
+  actions.innerHTML = actionsHTML;
+  bindIntro();
+  document.getElementById('ask').focus();
+}
+bindIntro();
 </script>
 </body>
 </html>
