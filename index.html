@@ -291,6 +291,22 @@
     margin-top:10px;
   }
   .clear-btn:hover{color:var(--muted);}
+  .syncbar{
+    margin-top:14px;
+    text-align:center;
+    font-size:13px;
+    color:var(--muted);
+  }
+  .syncbar b{color:var(--fg);letter-spacing:.08em;margin:0 4px;}
+  .link-btn{
+    width:auto;
+    background:transparent;
+    color:var(--accent);
+    font-size:12px;
+    font-weight:700;
+    padding:4px 6px;
+  }
+  .syncstate{font-size:11px;color:#5a5a5a;margin-top:2px;}
   .question .qwhen{font-size:12px;color:#5a5a5a;margin-top:4px;}
 
   footer{
@@ -611,6 +627,47 @@ function loadHistory(){
 function saveHistory(list){
   try{ localStorage.setItem(STORE_KEY, JSON.stringify(list)); }catch(e){}
 }
+
+/* ---- 기기 간 동기화: 같은 코드를 쓰는 기기끼리 기록을 공유 ---- */
+const CODE_KEY = 'iching-code', CLEARED_KEY = 'iching-cleared';
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 헷갈리는 0/O, 1/I/L 제외
+const CODE_RE = /^[A-Z0-9가-힣]{2,20}$/;
+let syncState = 'idle';   // idle | ok | fail
+function getCode(){
+  let c = localStorage.getItem(CODE_KEY);
+  if(!c){
+    c = Array.from({length:4}, () => CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]).join('');
+    try{ localStorage.setItem(CODE_KEY, c); }catch(e){}
+  }
+  return c;
+}
+async function sync(){
+  try{
+    const body = { clearedAt: Number(localStorage.getItem(CLEARED_KEY)) || 0, items: loadHistory() };
+    const res = await fetch('/api/history/' + encodeURIComponent(getCode()), {
+      method:'PUT', headers:{'content-type':'application/json'}, body: JSON.stringify(body)
+    });
+    if(!res.ok) throw new Error(res.status);
+    const merged = await res.json();
+    saveHistory(merged.items);
+    try{ localStorage.setItem(CLEARED_KEY, String(merged.clearedAt)); }catch(e){}
+    syncState = 'ok';
+  }catch(e){ syncState = 'fail'; }
+  if(location.hash === '#history') showHistory();   // 목록 보고 있으면 새로 그림
+}
+function changeCode(){
+  const input = prompt('다른 기기의 동기화 코드를 입력하세요\n(한글·영문·숫자 2~20자, 직접 정해도 돼요)', getCode());
+  if(input === null) return;
+  const c = input.trim().toUpperCase();
+  if(!CODE_RE.test(c)){ alert('한글·영문·숫자로 2~20자만 쓸 수 있어요'); return; }
+  try{
+    localStorage.setItem(CODE_KEY, c);
+    localStorage.setItem(CLEARED_KEY, '0');
+  }catch(e){}
+  syncState = 'idle';
+  showHistory();
+  sync();
+}
 function fmtTime(t){
   const d = new Date(t), p = n => String(n).padStart(2,'0');
   const wd = "일월화수목금토"[d.getDay()];
@@ -639,8 +696,15 @@ function showHistory(){
   current = null;
   navBtn.textContent = "괘 뽑기";
   const list = loadHistory().slice().sort((a,b)=> b.t - a.t);
+  const stateTxt = syncState === 'ok' ? '동기화됨' : (syncState === 'fail' ? '연결 안 됨 · 이 기기에만 저장 중' : '동기화 중…');
+  const syncbar = `
+    <div class="syncbar">
+      <span>동기화 코드</span> <b>${escapeHtml(getCode())}</b>
+      <button class="link-btn" id="codeBtn">다른 코드 입력</button>
+      <div class="syncstate">${stateTxt}</div>
+    </div>`;
   if(!list.length){
-    stage.innerHTML = '<div class="empty">아직 뽑은 괘가 없어요</div>';
+    stage.innerHTML = '<div class="empty">아직 뽑은 괘가 없어요</div>' + syncbar;
   } else {
     const rows = list.map(r => {
       const d = computeHex(r.lines, r.chg);
@@ -655,13 +719,19 @@ function showHistory(){
           <tbody>${rows}</tbody>
         </table>
       </div>
+      ${syncbar}
       <button class="clear-btn" id="clearBtn">기록 전체 지우기</button>`;
     stage.querySelectorAll('tbody tr').forEach(tr =>
       tr.addEventListener('click', () => { location.hash = '#h/' + tr.dataset.id; }));
     document.getElementById('clearBtn').addEventListener('click', () => {
-      if(confirm('지금까지 뽑은 기록을 모두 지울까요?')){ saveHistory([]); showHistory(); }
+      if(confirm('지금까지 뽑은 기록을 모두 지울까요?\n같은 코드를 쓰는 다른 기기에서도 지워져요.')){
+        saveHistory([]);
+        try{ localStorage.setItem(CLEARED_KEY, String(Date.now())); }catch(e){}
+        showHistory(); sync();
+      }
     });
   }
+  document.getElementById('codeBtn').addEventListener('click', changeCode);
   actions.innerHTML = '<button class="draw-btn" id="toAskBtn">새로 괘 뽑기</button>';
   document.getElementById('toAskBtn').addEventListener('click', goAsk);
 }
@@ -702,10 +772,12 @@ function onDraw(){
   const rec = { id: Date.now(), t: Date.now(), q: lastQuestion, lines: d.lines, chg: d.chg };
   const list = loadHistory(); list.push(rec); saveHistory(list);
   location.hash = '#h/' + rec.id;   // → route()가 결과 화면을 그림
+  sync();
 }
 /* 다시 뽑기: 질문 입력 화면으로 돌아감 (이전 질문은 그대로 채워둠) */
 function backToAsk(){ goAsk(); }
 route();
+sync();
 </script>
 </body>
 </html>
