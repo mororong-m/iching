@@ -630,11 +630,11 @@ function saveHistory(list){
 
 /* ---- 기기 간 동기화: 같은 코드를 쓰는 기기끼리 기록을 공유 ---- */
 const CODE_KEY = 'iching-code', CLEARED_KEY = 'iching-cleared';
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // 헷갈리는 0/O, 1/I/L 제외
-const CODE_RE = /^[A-Z0-9가-힣]{2,20}$/;
+const CODE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';   // 소문자+숫자, 헷갈리는 0/o, 1/i/l 제외
+const CODE_RE = /^[a-z0-9가-힣]{2,20}$/;
 let syncState = 'idle';   // idle | ok | fail
 function getCode(){
-  let c = localStorage.getItem(CODE_KEY);
+  let c = (localStorage.getItem(CODE_KEY) || '').toLowerCase();
   if(!c){
     c = Array.from({length:4}, () => CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]).join('');
     try{ localStorage.setItem(CODE_KEY, c); }catch(e){}
@@ -656,9 +656,9 @@ async function sync(){
   if(location.hash === '#history') showHistory();   // 목록 보고 있으면 새로 그림
 }
 function changeCode(){
-  const input = prompt('다른 기기의 동기화 코드를 입력하세요\n(한글·영문·숫자 2~20자, 직접 정해도 돼요)', getCode());
+  const input = prompt('다른 기기의 동기화 코드를 입력하세요\n(한글·영문 소문자·숫자 2~20자, 직접 정해도 돼요)', getCode());
   if(input === null) return;
-  const c = input.trim().toUpperCase();
+  const c = input.trim().toLowerCase();
   if(!CODE_RE.test(c)){ alert('한글·영문·숫자로 2~20자만 쓸 수 있어요'); return; }
   try{
     localStorage.setItem(CODE_KEY, c);

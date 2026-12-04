@@ -3,7 +3,7 @@
 //   PUT /api/history/<코드>  → 보낸 기록과 서버 기록을 합쳐 저장하고, 합친 결과를 돌려줌
 // KV 바인딩 이름: ICHING_KV
 
-const CODE_RE = /^[A-Z0-9가-힣]{2,20}$/;
+const CODE_RE = /^[a-z0-9가-힣]{2,20}$/;
 const MAX_ITEMS = 2000;
 const MAX_BODY = 400000;
 
@@ -17,7 +17,7 @@ function json(data, status = 200) {
 function readCode(params) {
   let c = String(params.code || '');
   try { c = decodeURIComponent(c); } catch (e) {}
-  c = c.toUpperCase();
+  c = c.toLowerCase();
   return CODE_RE.test(c) ? c : null;
 }
 
